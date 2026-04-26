@@ -346,6 +346,14 @@
       let pinnedMmsi = null;
       const openGfwMmsi = new Set();
       let pulsePhase = 0;
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let renderIndexToShip = {
+        normal: [],
+        suspicious: [],
+        flagged: [],
+        iuu: [],
+      };
 
       function latLonToVec3(lat, lon, radius) {
         const phi = (90 - lat) * (Math.PI / 180);
@@ -684,6 +692,45 @@
           camera.updateProjectionMatrix();
           renderer.setSize(w, h);
         });
+
+        renderer.domElement.addEventListener('click', (event) => {
+          const rect = renderer.domElement.getBoundingClientRect();
+          pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+          pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+          raycaster.setFromCamera(pointer, camera);
+          const intersections = raycaster.intersectObjects(
+            [iuuShipArrows, flaggedShipArrows, suspiciousShipArrows, normalShipArrows],
+            false,
+          );
+
+          if (!intersections.length) {
+            return;
+          }
+
+          const hit = intersections[0];
+          if (!Number.isInteger(hit.instanceId)) {
+            return;
+          }
+
+          let selectedShip = null;
+          if (hit.object === iuuShipArrows) {
+            selectedShip = renderIndexToShip.iuu[hit.instanceId] || null;
+          } else if (hit.object === flaggedShipArrows) {
+            selectedShip = renderIndexToShip.flagged[hit.instanceId] || null;
+          } else if (hit.object === suspiciousShipArrows) {
+            selectedShip = renderIndexToShip.suspicious[hit.instanceId] || null;
+          } else if (hit.object === normalShipArrows) {
+            selectedShip = renderIndexToShip.normal[hit.instanceId] || null;
+          }
+
+          if (!selectedShip || !Number.isFinite(Number(selectedShip.mmsi))) {
+            return;
+          }
+
+          pinnedMmsi = Number(selectedShip.mmsi);
+          renderShipList(latestShips);
+        });
       }
 
       function fillMesh(mesh, ships, radiusOffset) {
@@ -723,6 +770,13 @@
             normal.push(ship);
           }
         });
+
+        renderIndexToShip = {
+          normal,
+          suspicious,
+          flagged,
+          iuu,
+        };
 
         fillMesh(normalShipArrows, normal, 2.3);
         fillMesh(suspiciousShipArrows, suspicious, 2.35);
