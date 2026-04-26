@@ -1,0 +1,766 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AIS + GFW Intelligence Globe</title>
+    <style>
+      :root {
+        --bg-deep: #07111b;
+        --bg-panel: rgba(10, 24, 39, 0.88);
+        --line: rgba(141, 198, 255, 0.22);
+        --text: #ebf7ff;
+        --sub: #9ec0d8;
+        --normal: #19f2a7;
+        --suspicious: #ff9f2b;
+        --flagged: #ff3f5a;
+        --clean: #2ed47a;
+        --danger: #ff5a5a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        font-family: "Segoe UI", Tahoma, sans-serif;
+        background: radial-gradient(circle at 12% 14%, #103455, var(--bg-deep));
+        color: var(--text);
+      }
+
+      #app {
+        display: grid;
+        grid-template-columns: 400px 1fr;
+        height: 100%;
+      }
+
+      #panel {
+        border-right: 1px solid var(--line);
+        background: var(--bg-panel);
+        backdrop-filter: blur(10px);
+        padding: 14px;
+        overflow: auto;
+      }
+
+      #globe {
+        position: relative;
+        width: 100%;
+        height: 100%;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+      }
+
+      .small {
+        color: var(--sub);
+        font-size: 12px;
+      }
+
+      .legend {
+        margin-top: 8px;
+        font-size: 12px;
+        color: var(--sub);
+      }
+
+      .dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        margin-right: 7px;
+      }
+
+      .dot.normal {
+        background: var(--normal);
+      }
+
+      .dot.suspicious {
+        background: var(--suspicious);
+      }
+
+      .dot.flagged {
+        background: var(--flagged);
+      }
+
+      #status {
+        margin: 6px 0 12px;
+      }
+
+      .toolbar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .filter-btn {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(19, 39, 60, 0.8);
+        color: var(--text);
+        padding: 8px;
+        font-size: 12px;
+        cursor: pointer;
+        text-align: left;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .filter-btn.active {
+        border-color: rgba(92, 214, 255, 0.7);
+        box-shadow: inset 0 0 0 1px rgba(92, 214, 255, 0.25);
+      }
+
+      .count-pill {
+        min-width: 24px;
+        text-align: center;
+        border-radius: 999px;
+        padding: 2px 6px;
+        font-weight: 600;
+        font-size: 11px;
+        background: rgba(159, 192, 219, 0.22);
+      }
+
+      #ships {
+        margin-top: 12px;
+      }
+
+      .pinned-wrap {
+        margin-bottom: 12px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid rgba(141, 198, 255, 0.2);
+      }
+
+      .pinned-label {
+        font-size: 11px;
+        color: #9fd8ff;
+        margin-bottom: 6px;
+        letter-spacing: 0.3px;
+      }
+
+      .ship.pinned {
+        border-color: rgba(94, 210, 255, 0.8);
+        box-shadow: inset 0 0 0 1px rgba(94, 210, 255, 0.28);
+      }
+
+      .pin-actions {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+
+      .pin-btn {
+        border: 1px solid rgba(150, 210, 255, 0.45);
+        border-radius: 999px;
+        padding: 2px 7px;
+        font-size: 11px;
+        color: #d8f1ff;
+        background: rgba(30, 57, 80, 0.7);
+        cursor: pointer;
+      }
+
+      .ship {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px;
+        margin-bottom: 10px;
+        cursor: pointer;
+        background: rgba(20, 40, 61, 0.75);
+      }
+
+      .ship.flagged {
+        border-color: rgba(255, 63, 90, 0.85);
+        box-shadow: inset 0 0 0 1px rgba(255, 63, 90, 0.28);
+      }
+
+      .ship.suspicious {
+        border-color: rgba(255, 159, 43, 0.9);
+        box-shadow: inset 0 0 0 1px rgba(255, 159, 43, 0.25);
+      }
+
+      .ship-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .ship-title {
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .ship-badge {
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .badge-flagged {
+        color: #ffdbe2;
+        background: rgba(255, 63, 90, 0.22);
+        border: 1px solid rgba(255, 63, 90, 0.6);
+      }
+
+      .badge-suspicious {
+        color: #ffefcf;
+        background: rgba(255, 159, 43, 0.2);
+        border: 1px solid rgba(255, 159, 43, 0.6);
+      }
+
+      .ship-row {
+        color: var(--sub);
+        font-size: 12px;
+        margin-top: 4px;
+      }
+
+      details.gfw {
+        margin-top: 8px;
+        border-top: 1px dashed rgba(141, 198, 255, 0.2);
+        padding-top: 6px;
+      }
+
+      details.gfw summary {
+        list-style: none;
+        cursor: pointer;
+        color: #c3e6ff;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      details.gfw summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .gfw-grid {
+        margin-top: 8px;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+
+      .gfw-item {
+        font-size: 12px;
+        color: #d6edff;
+      }
+
+      .gfw-item .warn {
+        color: #ffcf75;
+        font-weight: 600;
+      }
+
+      .gfw-item .danger {
+        color: var(--danger);
+        font-weight: 700;
+      }
+
+      .gfw-item .clean {
+        color: var(--clean);
+        font-weight: 700;
+      }
+
+      .bar {
+        width: 100%;
+        height: 8px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(144, 177, 205, 0.25);
+        margin-top: 3px;
+      }
+
+      .bar > span {
+        display: block;
+        height: 100%;
+      }
+
+      .empty {
+        margin-top: 18px;
+        color: var(--sub);
+        font-size: 12px;
+      }
+
+      @media (max-width: 980px) {
+        #app {
+          grid-template-columns: 1fr;
+          grid-template-rows: 320px 1fr;
+        }
+
+        #panel {
+          border-right: none;
+          border-bottom: 1px solid var(--line);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="panel">
+        <h1>AIS + GFW Intelligence</h1>
+        <div class="small" id="status">Connecting...</div>
+        <div class="small">Drag globe to rotate, scroll to zoom.</div>
+        <div class="legend"><span class="dot normal"></span>Normal vessel</div>
+        <div class="legend"><span class="dot suspicious"></span>Suspicious vessel</div>
+        <div class="legend"><span class="dot flagged"></span>Flagged vessel</div>
+
+        <div class="toolbar" id="filterToolbar">
+          <button class="filter-btn active" data-filter="all">All <span class="count-pill" id="countAll">0</span></button>
+          <button class="filter-btn" data-filter="flagged">🚨 Flagged <span class="count-pill" id="countFlagged">0</span></button>
+          <button class="filter-btn" data-filter="suspicious">⚠️ Suspicious <span class="count-pill" id="countSuspicious">0</span></button>
+          <button class="filter-btn" data-filter="iuu">🚫 IUU Listed <span class="count-pill" id="countIuu">0</span></button>
+        </div>
+
+        <div id="ships"></div>
+      </aside>
+      <main id="globe"></main>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128/examples/js/controls/OrbitControls.js"></script>
+    <script>
+      const HIGH_RISK_FLAGS = new Set(['PAN', 'LBR', 'MHL', 'BLZ', 'VUT', 'TGO', 'COM', 'KIR', 'PLW', 'SLE', 'GIN', 'GNB']);
+      const EARTH_RADIUS = 100;
+      const globeContainer = document.getElementById('globe');
+      const shipsEl = document.getElementById('ships');
+      const statusEl = document.getElementById('status');
+      const filterToolbar = document.getElementById('filterToolbar');
+
+      let camera;
+      let scene;
+      let renderer;
+      let controls;
+      let globeGroup;
+      let normalShipArrows;
+      let suspiciousShipArrows;
+      let flaggedShipArrows;
+      let iuuShipArrows;
+      let arrowDummy;
+      let latestShips = [];
+      let selectedFilter = 'all';
+      let pinnedMmsi = null;
+      const openGfwMmsi = new Set();
+      let pulsePhase = 0;
+
+      function latLonToVec3(lat, lon, radius) {
+        const phi = (90 - lat) * (Math.PI / 180);
+        const theta = (lon + 180) * (Math.PI / 180);
+        return {
+          x: -(radius * Math.sin(phi) * Math.cos(theta)),
+          z: radius * Math.sin(phi) * Math.sin(theta),
+          y: radius * Math.cos(phi),
+        };
+      }
+
+      function headingToForwardVector(position, headingDeg) {
+        const up = position.clone().normalize();
+        const worldNorth = new THREE.Vector3(0, 1, 0);
+        let northTangent = worldNorth.clone().sub(up.clone().multiplyScalar(worldNorth.dot(up)));
+        if (northTangent.lengthSq() < 1e-8) {
+          const fallbackNorth = new THREE.Vector3(0, 0, 1);
+          northTangent = fallbackNorth.sub(up.clone().multiplyScalar(fallbackNorth.dot(up)));
+        }
+        northTangent.normalize();
+        const eastTangent = new THREE.Vector3().crossVectors(northTangent, up).normalize();
+        const headingRad = THREE.MathUtils.degToRad(headingDeg || 0);
+        return northTangent.multiplyScalar(Math.cos(headingRad)).add(eastTangent.multiplyScalar(Math.sin(headingRad))).normalize();
+      }
+
+      function scoreValue(ship) {
+        return Number(ship.illegal_fishing_score || 0);
+      }
+
+      function isFlagged(ship) {
+        return Boolean(ship.flagged_illegal_fishing);
+      }
+
+      function isSuspicious(ship) {
+        return !isFlagged(ship) && scoreValue(ship) > 0.35;
+      }
+
+      function isIuu(ship) {
+        return Boolean(ship.gfw_iuu_listed);
+      }
+
+      function classifyShip(ship) {
+        if (isIuu(ship)) {
+          return 'iuu';
+        }
+        if (isFlagged(ship)) {
+          return 'flagged';
+        }
+        if (isSuspicious(ship)) {
+          return 'suspicious';
+        }
+        return 'normal';
+      }
+
+      function filterShip(ship) {
+        if (selectedFilter === 'flagged') {
+          return isFlagged(ship);
+        }
+        if (selectedFilter === 'suspicious') {
+          return isSuspicious(ship);
+        }
+        if (selectedFilter === 'iuu') {
+          return isIuu(ship);
+        }
+        return true;
+      }
+
+      function barColorForCoverage(value) {
+        if (!Number.isFinite(value)) {
+          return '#809cb4';
+        }
+        if (value < 50) {
+          return '#ff5f5f';
+        }
+        if (value < 75) {
+          return '#ffbf4d';
+        }
+        return '#30d780';
+      }
+
+      function gapClass(count) {
+        if (count <= 0) {
+          return 'clean';
+        }
+        if (count <= 3) {
+          return 'warn';
+        }
+        return 'danger';
+      }
+
+      function updateFilterCounts(ships) {
+        document.getElementById('countAll').textContent = ships.length;
+        document.getElementById('countFlagged').textContent = ships.filter(isFlagged).length;
+        document.getElementById('countSuspicious').textContent = ships.filter(isSuspicious).length;
+        document.getElementById('countIuu').textContent = ships.filter(isIuu).length;
+      }
+
+      function createShipCard(ship, options = {}) {
+        const { pinned = false } = options;
+        const vesselName = ship.vessel_name || 'Unknown Vessel';
+        const mmsi = ship.mmsi || 'N/A';
+        const lat = Number(ship.lat);
+        const lon = Number(ship.lon);
+        const speed = ship.speed == null ? 'N/A' : ship.speed;
+        const score = Math.max(0, Math.min(1, scoreValue(ship)));
+        const gfwRisk = Number.isFinite(Number(ship.gfw_risk_score)) ? Math.max(0, Math.min(1, Number(ship.gfw_risk_score))) : 0;
+
+        const gfwFlag = (ship.gfw_flag || 'Unknown').toUpperCase();
+        const focWarn = HIGH_RISK_FLAGS.has(gfwFlag) ? ' <span class="warn">(⚠️ Flag of Convenience)</span>' : '';
+        const iuuText = isIuu(ship) ? '<span class="danger">BLACKLISTED</span>' : '<span class="clean">Clean</span>';
+
+        const gapCount = Number(ship.gfw_ais_gap_count || 0);
+        const gapTone = gapClass(gapCount);
+        const coverage = Number(ship.gfw_ais_coverage);
+        const coveragePct = Number.isFinite(coverage) ? Math.max(0, Math.min(100, coverage)) : 0;
+        const coverageColor = barColorForCoverage(coveragePct);
+
+        const encounterCount = Number(ship.gfw_encounter_count || 0);
+        const encounterWarn = encounterCount > 2 ? ' <span class="warn">(⚠️ Possible transshipment)</span>' : '';
+
+        const darkNear = Boolean(ship.gfw_dark_vessel_nearby)
+          ? '<span class="danger">Yes</span>'
+          : '<span class="clean">No</span>';
+
+        const card = document.createElement('div');
+        card.className = `ship ${isFlagged(ship) ? 'flagged' : ''} ${isSuspicious(ship) ? 'suspicious' : ''} ${pinned ? 'pinned' : ''}`.trim();
+
+        let badge = '';
+        if (isFlagged(ship)) {
+          badge = '<span class="ship-badge badge-flagged">🚨 FLAGGED</span>';
+        } else if (isSuspicious(ship)) {
+          badge = '<span class="ship-badge badge-suspicious">⚠️ SUSPICIOUS</span>';
+        }
+
+        const pinActions = pinned
+          ? '<div class="pin-actions"><button class="pin-btn" data-action="unpin">Unpin</button></div>'
+          : '<div class="pin-actions"><button class="pin-btn" data-action="pin">Pin</button></div>';
+
+        const detailsOpen = openGfwMmsi.has(Number(ship.mmsi)) ? 'open' : '';
+
+        card.innerHTML = `
+          <div class="ship-header">
+            <div class="ship-title">${vesselName}</div>
+            <div class="pin-actions">${badge}${pinActions}</div>
+          </div>
+          <div class="ship-row">MMSI: ${mmsi}</div>
+          <div class="ship-row">Lat/Lon: ${Number.isFinite(lat) ? lat.toFixed(4) : 'N/A'}, ${Number.isFinite(lon) ? lon.toFixed(4) : 'N/A'}</div>
+          <div class="ship-row">Speed: ${speed} kn</div>
+          <div class="ship-row">Risk: ${(score * 100).toFixed(1)}%</div>
+          <details class="gfw" ${detailsOpen}>
+            <summary>GFW Intelligence</summary>
+            <div class="gfw-grid">
+              <div class="gfw-item">🏴 Flag: ${gfwFlag}${focWarn}</div>
+              <div class="gfw-item">🚫 IUU Status: ${iuuText}</div>
+              <div class="gfw-item">📡 AIS Gaps: <span class="${gapTone}">${gapCount}</span></div>
+              <div class="gfw-item">📶 AIS Coverage: ${Number.isFinite(coverage) ? coveragePct.toFixed(1) : 'N/A'}%
+                <div class="bar"><span style="width:${coveragePct}%;background:${coverageColor}"></span></div>
+              </div>
+              <div class="gfw-item">🐟 MPA Violations: ${Number(ship.gfw_fishing_mpa_count || 0)}</div>
+              <div class="gfw-item">⛔ Unauthorized Fishing: ${Number(ship.gfw_unauthorized_count || 0)}</div>
+              <div class="gfw-item">🤝 Encounter Events: ${encounterCount}${encounterWarn}</div>
+              <div class="gfw-item">🛰️ Dark Vessel Nearby: ${darkNear}</div>
+              <div class="gfw-item">📊 GFW Risk Score: ${(gfwRisk * 100).toFixed(1)}%
+                <div class="bar"><span style="width:${gfwRisk * 100}%;background:#ff8f3d"></span></div>
+              </div>
+            </div>
+          </details>
+        `;
+
+        card.addEventListener('click', (event) => {
+          if (event.target.closest('summary')) {
+            return;
+          }
+          const actionBtn = event.target.closest('[data-action]');
+          if (actionBtn) {
+            const action = actionBtn.getAttribute('data-action');
+            if (action === 'pin') {
+              pinnedMmsi = ship.mmsi;
+              renderShipList(latestShips);
+            }
+            if (action === 'unpin') {
+              pinnedMmsi = null;
+              renderShipList(latestShips);
+            }
+            return;
+          }
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+            return;
+          }
+          pinnedMmsi = ship.mmsi;
+          const p = latLonToVec3(lat, lon, 190);
+          camera.position.set(p.x, p.y, p.z);
+          controls.target.set(0, 0, 0);
+          controls.update();
+          renderShipList(latestShips);
+        });
+
+        const gfwDetails = card.querySelector('details.gfw');
+        if (gfwDetails) {
+          gfwDetails.addEventListener('toggle', () => {
+            const shipMmsi = Number(ship.mmsi);
+            if (!Number.isFinite(shipMmsi)) {
+              return;
+            }
+            if (gfwDetails.open) {
+              openGfwMmsi.add(shipMmsi);
+            } else {
+              openGfwMmsi.delete(shipMmsi);
+            }
+          });
+        }
+
+        return card;
+      }
+
+      function renderShipList(ships) {
+        shipsEl.innerHTML = '';
+        const pinnedShip = pinnedMmsi == null ? null : ships.find((ship) => Number(ship.mmsi) === Number(pinnedMmsi));
+
+        if (pinnedMmsi != null && !pinnedShip) {
+          pinnedMmsi = null;
+        }
+
+        if (pinnedShip) {
+          const pinnedWrap = document.createElement('div');
+          pinnedWrap.className = 'pinned-wrap';
+
+          const label = document.createElement('div');
+          label.className = 'pinned-label';
+          label.textContent = 'PINNED VESSEL';
+          pinnedWrap.appendChild(label);
+          pinnedWrap.appendChild(createShipCard(pinnedShip, { pinned: true }));
+          shipsEl.appendChild(pinnedWrap);
+        }
+
+        const visible = ships
+          .filter((ship) => Number(ship.mmsi) !== Number(pinnedMmsi))
+          .filter(filterShip)
+          .slice(0, 220);
+
+        if (!visible.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'No vessels match the selected filter.';
+          shipsEl.appendChild(empty);
+          return;
+        }
+
+        visible.forEach((ship) => {
+          shipsEl.appendChild(createShipCard(ship));
+        });
+      }
+
+      function initGlobe() {
+        const width = globeContainer.clientWidth;
+        const height = globeContainer.clientHeight;
+
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 2000);
+        camera.position.set(0, 0, 320);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        globeContainer.appendChild(renderer.domElement);
+
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.minDistance = 150;
+        controls.maxDistance = 600;
+
+        globeGroup = new THREE.Group();
+        scene.add(globeGroup);
+
+        const textureLoader = new THREE.TextureLoader();
+        const earthGeo = new THREE.SphereGeometry(EARTH_RADIUS, 96, 96);
+        const earthMat = new THREE.MeshPhongMaterial({
+          map: textureLoader.load('https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg'),
+          specularMap: textureLoader.load('https://threejs.org/examples/textures/planets/earth_specular_2048.jpg'),
+          normalMap: textureLoader.load('https://threejs.org/examples/textures/planets/earth_normal_2048.jpg'),
+          normalScale: new THREE.Vector2(0.5, 0.5),
+          shininess: 35,
+          transparent: true,
+          opacity: 0.95,
+        });
+        globeGroup.add(new THREE.Mesh(earthGeo, earthMat));
+
+        const atmosphereGeo = new THREE.SphereGeometry(EARTH_RADIUS + 2, 64, 64);
+        const atmosphereMat = new THREE.MeshBasicMaterial({
+          color: 0x72c0ff,
+          transparent: true,
+          opacity: 0.12,
+          side: THREE.BackSide,
+        });
+        globeGroup.add(new THREE.Mesh(atmosphereGeo, atmosphereMat));
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.52));
+        const dir = new THREE.DirectionalLight(0xffffff, 0.85);
+        dir.position.set(5, 4, 6);
+        scene.add(dir);
+
+        const maxShips = 5000;
+        const normalGeom = new THREE.ConeGeometry(0.8, 3.2, 8);
+        const suspiciousGeom = new THREE.ConeGeometry(0.9, 3.4, 8);
+        const flaggedGeom = new THREE.ConeGeometry(1.0, 3.8, 8);
+
+        normalShipArrows = new THREE.InstancedMesh(normalGeom, new THREE.MeshBasicMaterial({ color: 0x19f2a7 }), maxShips);
+        suspiciousShipArrows = new THREE.InstancedMesh(suspiciousGeom, new THREE.MeshBasicMaterial({ color: 0xff9f2b }), maxShips);
+        flaggedShipArrows = new THREE.InstancedMesh(flaggedGeom, new THREE.MeshBasicMaterial({ color: 0xff3f5a }), maxShips);
+        iuuShipArrows = new THREE.InstancedMesh(flaggedGeom, new THREE.MeshBasicMaterial({ color: 0xff1642 }), maxShips);
+
+        [normalShipArrows, suspiciousShipArrows, flaggedShipArrows, iuuShipArrows].forEach((mesh) => {
+          mesh.count = 0;
+          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          mesh.frustumCulled = false;
+          globeGroup.add(mesh);
+        });
+
+        arrowDummy = new THREE.Object3D();
+
+        function animate() {
+          requestAnimationFrame(animate);
+          pulsePhase += 0.07;
+          iuuShipArrows.scale.setScalar(1 + Math.sin(pulsePhase) * 0.1);
+          controls.update();
+          renderer.render(scene, camera);
+        }
+
+        animate();
+
+        window.addEventListener('resize', () => {
+          const w = globeContainer.clientWidth;
+          const h = globeContainer.clientHeight;
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        });
+      }
+
+      function fillMesh(mesh, ships, radiusOffset) {
+        const radius = EARTH_RADIUS + radiusOffset;
+        ships.forEach((ship, i) => {
+          const p = latLonToVec3(Number(ship.lat), Number(ship.lon), radius);
+          const position = new THREE.Vector3(p.x, p.y, p.z);
+          const forward = headingToForwardVector(position, Number(ship.heading) || 0);
+          arrowDummy.position.copy(position);
+          arrowDummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), forward);
+          arrowDummy.updateMatrix();
+          mesh.setMatrixAt(i, arrowDummy.matrix);
+        });
+        mesh.count = ships.length;
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+
+      function updateShipPoints(ships) {
+        const active = ships
+          .filter((ship) => Number.isFinite(Number(ship.lat)) && Number.isFinite(Number(ship.lon)))
+          .slice(0, 5000);
+
+        const normal = [];
+        const suspicious = [];
+        const flagged = [];
+        const iuu = [];
+
+        active.forEach((ship) => {
+          const group = classifyShip(ship);
+          if (group === 'iuu') {
+            iuu.push(ship);
+          } else if (group === 'flagged') {
+            flagged.push(ship);
+          } else if (group === 'suspicious') {
+            suspicious.push(ship);
+          } else {
+            normal.push(ship);
+          }
+        });
+
+        fillMesh(normalShipArrows, normal, 2.3);
+        fillMesh(suspiciousShipArrows, suspicious, 2.35);
+        fillMesh(flaggedShipArrows, flagged, 2.4);
+        fillMesh(iuuShipArrows, iuu, 2.45);
+      }
+
+      async function poll() {
+        try {
+          const [healthRes, shipsRes] = await Promise.all([fetch('/health'), fetch('/ships')]);
+          const health = await healthRes.json();
+          const ships = await shipsRes.json();
+          latestShips = ships;
+          updateFilterCounts(ships);
+
+          statusEl.textContent = `Connected: ${health.connected} | GFW API: ${health.gfw_api_connected} | Active: ${ships.length} | GFW enriched: ${health.gfw_enriched_vessels}`;
+
+          updateShipPoints(ships);
+          renderShipList(ships);
+        } catch (error) {
+          statusEl.textContent = `Error: ${error.message}`;
+        }
+      }
+
+      filterToolbar.addEventListener('click', (event) => {
+        const button = event.target.closest('.filter-btn');
+        if (!button) {
+          return;
+        }
+        selectedFilter = button.dataset.filter || 'all';
+        document.querySelectorAll('.filter-btn').forEach((node) => node.classList.remove('active'));
+        button.classList.add('active');
+        renderShipList(latestShips);
+      });
+
+      initGlobe();
+      poll();
+      setInterval(poll, 1000);
+    </script>
+  </body>
+</html>
